@@ -38,7 +38,7 @@ _BLOCK_TAGS = ("br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6",
 
 
 def connect(path=DB_PATH):
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, check_same_thread=False)  # MCP gọi công cụ từ luồng khác
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     return conn
