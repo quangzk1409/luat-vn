@@ -6,8 +6,12 @@ server.py làm mới trực tiếp qua cổng JSON công khai của vbpl khi tra
 Lỗi -> ghi meta.last_sync_error, MCP cảnh báo trong mọi câu trả lời tới khi đồng bộ thành công.
 """
 import io
+import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import traceback
 import urllib.parse
@@ -82,6 +86,85 @@ def parse_doc(path):
     }
 
 
+LC_BASE = "https://congbao.laocai.gov.vn"  # Công báo tỉnh Lào Cai (HTX Hoa Lợi); không có robots.txt
+ANTIWORD = shutil.which("antiword") or r"E:\Git\ucrt64\bin\antiword.exe"
+
+
+def doc_text(data):
+    """File Word cũ (.doc) -> chữ, qua antiword (đi kèm Git for Windows)."""
+    with tempfile.NamedTemporaryFile(suffix=".doc", delete=False) as f:
+        f.write(data)
+    try:
+        return subprocess.run([ANTIWORD, "-w", "0", "-m", "UTF-8.txt", f.name],
+                              capture_output=True, check=True).stdout.decode("utf-8", "replace").strip()
+    finally:
+        os.unlink(f.name)
+
+
+def ngay_hieu_luc_trong_van_ban(body):
+    m = re.search(r"có hiệu lực[^.\n]{0,30}?từ ngày\s+(\d{1,2})\s*(?:tháng|/)\s*(\d{1,2})\s*(?:năm|/)\s*(\d{4})", body)
+    return f"{m[3]}-{int(m[2]):02d}-{int(m[1]):02d}" if m else None
+
+
+def sync_laocai(conn, today):
+    """Bù văn bản QPPL tỉnh Lào Cai từ các số Công báo tỉnh, số mới nhất trước."""
+    home = lxml.html.fromstring(get(LC_BASE + "/"))
+    nums = sorted({int(n) for h in home.xpath("//a/@href") for n in re.findall(r"pageid=98979&num=(\d+)", h)}, reverse=True)
+    known = {r[0] for r in conn.execute("SELECT id FROM docs WHERE id LIKE 'laocai:%'")}
+    added = 0
+    for num in nums:
+        root = lxml.html.fromstring(get(f"{LC_BASE}/?pageid=98979&num={num}"))
+        co_quan, new_rows, old_rows = None, 0, 0
+        for tr in root.xpath("//table[contains(@id,'tblDetail')]//tr"):
+            group = tr.xpath("./td[contains(@class,'group')]")
+            if group:
+                if "PHẦN" not in group[0].text_content():
+                    co_quan = group[0].text_content().strip()
+                continue
+            link = tr.xpath("./td[@class='t3']/a")
+            if not link:
+                continue
+            doc_id = "laocai:" + re.search(r"p_Gazette=(\d+)", link[0].get("href"))[1]
+            ban_hanh = iso(tr.findtext("./td[@class='t2']"))
+            title = " ".join(link[0].text_content().split())
+            m = re.match(r"(.+?)\s+(?:số\s+)?(\d+[^\s]*/\d{4}/\S+)", title)
+            skh = m[2] if m else None
+            # lùi 2 tháng trước ngày chụp bộ dữ liệu: văn bản tỉnh thường đăng Công báo chậm vài tuần
+            # số ký hiệu văn bản tỉnh trùng giữa các tỉnh -> chỉ coi là đã có nếu cùng là của Lào Cai
+            da_co = skh and conn.execute("SELECT 1 FROM docs WHERE so_ky_hieu=? AND id NOT LIKE 'laocai:%' AND "
+                                         "(co_quan LIKE '%Lào Cai%' OR title LIKE '%Lào Cai%')", (skh,)).fetchone()
+            if doc_id in known or (ban_hanh or "9999") < "2026-05-23" or da_co:
+                old_rows += 1
+                continue
+            body = ""
+            files = tr.xpath("./td[@class='t5']/a/@href")
+            if files:
+                try:
+                    data = get(files[0])
+                    body = docx_text(data) if data[:2] == b"PK" else doc_text(data)
+                except Exception as e:  # noqa: BLE001 - không có toàn văn thì vẫn lưu thông tin văn bản
+                    print(f"  không đọc được toàn văn {doc_id}: {e}", flush=True)
+            ngay_hl = ngay_hieu_luc_trong_van_ban(body)
+            upsert_doc(conn, {
+                "id": doc_id, "title": title, "so_ky_hieu": skh, "loai": m[1] if m else None,
+                "ngay_ban_hanh": ban_hanh, "ngay_hieu_luc": ngay_hl, "ngay_het_hieu_luc": None,
+                "tinh_trang": ("Chưa có hiệu lực" if ngay_hl and ngay_hl > today else "Còn hiệu lực")
+                + " (theo Công báo tỉnh Lào Cai, chưa đối chiếu vbpl)",
+                "co_quan": co_quan, "linh_vuc": None, "pham_vi": "Tỉnh Lào Cai", "body": body,
+                "url": f"{LC_BASE}/?pageid=99133&p_Gazette={doc_id.split(':')[1]}",
+            }, f"sync:{today}")
+            known.add(doc_id)
+            new_rows += 1
+            added += 1
+            time.sleep(0.5)
+        conn.commit()
+        print(f"Lào Cai công báo num={num}: +{new_rows} (tổng {added})", flush=True)
+        if new_rows == 0 and old_rows:  # cả số đều đã có / cũ hơn bộ dữ liệu -> dừng
+            break
+        time.sleep(1)
+    return added
+
+
 def main():
     conn = connect()
     today = date.today().isoformat()
@@ -117,6 +200,7 @@ def main():
             if old_on_page == len(links):  # cả trang đều đã có -> hết văn bản mới
                 break
             time.sleep(1)
+        added += sync_laocai(conn, today)
         set_meta(conn, "last_sync", today)
         conn.execute("DELETE FROM meta WHERE k='last_sync_error'")
         conn.commit()

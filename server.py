@@ -32,7 +32,7 @@ def footer():
 
 def refresh_live(doc_id):
     """Lấy tình trạng hiệu lực + quan hệ mới nhất từ cổng JSON công khai của vbpl (Bộ Tư pháp). Lỗi mạng -> giữ dữ liệu cũ."""
-    if doc_id.startswith("congbao:"):
+    if doc_id.startswith(("congbao:", "laocai:")):
         return False
     try:
         req = urllib.request.Request(GATEWAY.format(doc_id), headers={"Accept": "application/json", "Referer": "https://vbpl.vn/"})

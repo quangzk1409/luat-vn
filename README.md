@@ -3,7 +3,7 @@
 Máy chủ [MCP](https://modelcontextprotocol.io) giúp trợ lý AI (Claude, Cursor…) tra **đúng điều luật, đúng tình trạng hiệu lực, có dẫn nguồn**, thay vì trả lời theo trí nhớ.
 
 - Hơn **171.000 văn bản** trung ương và địa phương (toàn văn, tình trạng hiệu lực, hơn 1 triệu quan hệ sửa đổi / thay thế / hướng dẫn).
-- **Đồng bộ mỗi ngày** văn bản mới từ Công báo.
+- **Đồng bộ mỗi ngày** văn bản mới từ Công báo trung ương và Công báo tỉnh Lào Cai.
 - **Đối chiếu trực tiếp** tình trạng hiệu lực với Cơ sở dữ liệu quốc gia về pháp luật mỗi khi tra một văn bản.
 
 **Tác giả:** quangzk1409
@@ -66,6 +66,6 @@ claude mcp add luat-vn --scope user -- <đường-dẫn>/.venv/Scripts/python.ex
 ## Giới hạn
 
 - Văn bản lấy từ Công báo chưa có quan hệ sửa đổi / thay thế và chưa được đối chiếu tình trạng hiệu lực trên vbpl.vn.
-- Đồng bộ hằng ngày chỉ lấy văn bản trung ương đăng Công báo; văn bản địa phương mới cần tra trực tiếp vbpl.vn.
+- Đồng bộ hằng ngày lấy văn bản trung ương (Công báo) và tỉnh Lào Cai (congbao.laocai.gov.vn, toàn văn .doc đọc bằng antiword của Git for Windows); văn bản mới của tỉnh khác cần tra trực tiếp vbpl.vn.
 - Tách theo Điều dựa vào dòng bắt đầu bằng "Điều N"; văn bản sửa đổi trích nguyên văn Điều cũ có thể bị cắt nhầm.
 - Tình trạng hiệu lực phản ánh dữ liệu cổng thông tin, có thể chậm hơn thực tế.
