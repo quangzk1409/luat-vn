@@ -1,0 +1,7 @@
+.venv/
+cache/
+*.db
+*.db.tmp
+*.db-journal
+*.log
+__pycache__/
