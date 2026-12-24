@@ -86,7 +86,7 @@ def parse_doc(path):
     }
 
 
-LC_BASE = "https://congbao.laocai.gov.vn"  # Công báo tỉnh Lào Cai (HTX Hoa Lợi); không có robots.txt
+LC_BASE = "https://congbao.laocai.gov.vn"  # Công báo tỉnh Lào Cai; không có robots.txt
 ANTIWORD = shutil.which("antiword") or r"E:\Git\ucrt64\bin\antiword.exe"
 
 
